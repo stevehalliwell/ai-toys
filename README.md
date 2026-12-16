@@ -3,8 +3,10 @@ Silly AI toys, made by AI
 
 ## Blabber Bot
 
-**Thoughts & Prayers** broadcasts mock condolences for unimportant calamities.
-Start opens the broadcast immediately with templates. Enable Chrome AI to use
+Enter a topic and enable Chrome AI for a continuing on-device radio monologue.
+Leave the topic blank for **Thoughts & Prayers**, the template-backed station
+that broadcasts mock condolences for unimportant calamities.
+The blank-topic station can start immediately with templates. Enable Chrome AI to use
 the browser’s on-device Prompt API if available. Speech uses only explicitly
 local English voices. Without one, the station still runs as text.
 
