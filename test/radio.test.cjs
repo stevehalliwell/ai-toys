@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const { test } = require('node:test');
-const script = fs.readFileSync('public/blabber-bot/radio.js', 'utf8');
+const script = fs.readFileSync('blabber-bot/radio.js', 'utf8');
 
 test('cold start, local speech, optional model and stop/restart', async () => {
   const nodes = Object.fromEntries('toggle voice enable air line speech model download transcript build'.split(' ').map(id => [id, {

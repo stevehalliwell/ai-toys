@@ -8,11 +8,9 @@ Start opens the broadcast immediately with templates. Enable Chrome AI to use
 the browser’s on-device Prompt API if available. Speech uses only explicitly
 local English voices. Without one, the station still runs as text.
 
-The published files are under `public/`, with each toy in its own directory.
-To try it locally, run `python3 -m http.server --directory public 8000` and open
+Each toy lives in its own directory at the repository root. To try it
+locally, run `python3 -m http.server 8000` from the checkout and open
 `http://localhost:8000/`. Run the logic regression with
 `node --test test/radio.test.cjs`.
 
-GitHub Pages uses the **GitHub Actions** publishing source. A push to `main`
-publishes `public/`; the workflow adds `build.txt` with its Git revision so
-the live deployment can be matched to the commit.
+GitHub Pages publishes this repository from the root of `main`.
