@@ -32,6 +32,31 @@ function localVoice() {
   const voices = synth?.getVoices().filter(v => v.localService === true) ?? [];
   return voices.find(v => v.lang.toLowerCase().startsWith("en")) ?? null;
 }
+function fitDisplay() {
+  const line = ui.line;
+  line.style.fontSize = "";
+  if (!line.clientHeight || line.scrollHeight <= line.clientHeight) return;
+  let high = parseFloat(window.getComputedStyle(line).fontSize);
+  const rootSize = parseFloat(window.getComputedStyle(document.documentElement).fontSize);
+  let low = Math.min(high, rootSize * .9375);
+  line.style.fontSize = low + "px";
+  // Keep long text readable, even if a tiny viewport still needs scrolling.
+  if (line.scrollHeight > line.clientHeight) return;
+  for (let i = 0; i < 7; i++) {
+    const mid = (low + high) / 2;
+    line.style.fontSize = mid + "px";
+    if (line.scrollHeight <= line.clientHeight) low = mid;
+    else high = mid;
+  }
+  line.style.fontSize = low + "px";
+}
+function display(text) {
+  ui.line.textContent = text;
+  ui.line.scrollTop = 0;
+  fitDisplay();
+}
+if (typeof ResizeObserver === "function") new ResizeObserver(fitDisplay).observe(ui.line);
+if (document.fonts) document.fonts.ready.then(fitDisplay);
 function showSpeech() {
   ui.speech.textContent = !voiceOn ? "Voice muted." : localVoice() ? "Voice stays on this device." : "Text only: no local English voice found.";
 }
@@ -64,7 +89,7 @@ function render(text, id) {
   ui.air.classList.toggle("on", true);
   recent.push(text);
   if (recent.length > 3) recent.shift();
-  ui.line.textContent = text;
+  display(text);
   const li = document.createElement("li");
   li.textContent = text;
   ui.transcript.append(li);
@@ -185,14 +210,14 @@ ui.toggle.onclick = () => {
   if (!running) {
     const chosen = ui.topic.value.trim().slice(0,160);
     if (chosen && !model) {
-      ui.line.textContent = modelStarting ? "Chrome is preparing the model. Try Start when it’s ready." : "Custom prompts need Chrome AI. Enable it first, or clear the prompt to hear the USB cable opening.";
+      display(modelStarting ? "Chrome is preparing the model. Try Start when it’s ready." : "Custom prompts need Chrome AI. Enable it first, or clear the prompt to hear the USB cable opening.");
       return;
     }
     topic = chosen;
     recent = [];
     ui.transcript.replaceChildren();
     ui.station.textContent = topic || "01 · Thoughts & Prayers";
-    if (topic) ui.line.textContent = "The local model is writing the first segment…";
+    if (topic) display("The local model is writing the first segment…");
   }
   running = !running;
   generation++;

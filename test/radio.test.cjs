@@ -8,6 +8,19 @@ test('cold start, local speech, optional model and stop/restart', async () => {
   const nodes = Object.fromEntries('toggle voice enable air line speech model download transcript build topic station'.split(' ').map(id => [id, {
     textContent: '', value: '', disabled: false, children: [], classList: {toggle(){}}, setAttribute(){}, replaceChildren(){this.children=[];}, append(item){item.remove=()=>this.children.splice(this.children.indexOf(item),1);this.children.push(item);}, get firstElementChild(){return this.children[0];}
   }]));
+  const lineNode=nodes.line, root={};
+  let width=235, height=224;
+  lineNode.style={};
+  const fontSize = node => node === root ? 16 : Number.parseFloat(node.style.fontSize || "25.6px");
+  Object.defineProperties(lineNode,{
+    clientHeight:{get:()=>height},
+    scrollHeight:{get:()=>{
+      const size=fontSize(lineNode);
+      const columns=Math.max(1,Math.floor(width/(size*.54)));
+      return Math.ceil(lineNode.textContent.length/columns)*size*1.4;
+    }}
+  });
+  let resized;
   let voices = [], now = 0, playing, generation = 0, fulfill;
   const calls = [], timers = new Map();
   const setTimeout = (fn, delay) => { const id = ++generation; timers.set(id, {fn, at:now+delay}); return id; };
@@ -28,14 +41,28 @@ test('cold start, local speech, optional model and stop/restart', async () => {
     assert.equal(JSON.stringify(options.expectedOutputs), '[{"type":"text","languages":["en"]}]');
   };
   const context = {
-    window: {speechSynthesis:{getVoices:()=>voices, addEventListener(){},
+    window: {getComputedStyle: node=>({fontSize:fontSize(node)+'px'}),speechSynthesis:{getVoices:()=>voices, addEventListener(){},
       speak(u){assert(!playing,'no overlapping speech');playing=u;calls.push(u);},cancel(){playing=undefined;}}},
     LanguageModel: {availability:async options=>{checkOutputLanguage(options);return 'downloadable';},create:async options=>{checkOutputLanguage(options);return model;}},
     SpeechSynthesisUtterance: class{constructor(text){this.text=text;}},
-    document:{getElementById:id=>nodes[id],createElement:()=>({})},
+    ResizeObserver: class{constructor(fn){resized=fn;} observe(){}},
+    document:{documentElement:root,getElementById:id=>nodes[id],createElement:()=>({})},
     AbortController,setTimeout,clearTimeout
   };
   vm.runInNewContext(script,context);await flush();
+  // Simulated layout: fit long copy, expand after resize, and never
+  // shrink type below the accessible floor on exceptionally narrow screens.
+  const sample = "A very long broadcast sentence. ".repeat(9);
+  const fit = text => vm.runInNewContext("display(" + JSON.stringify(text) + ")", context);
+  fit(sample);
+  assert.equal(lineNode.clientHeight,224);
+  assert.ok(fontSize(lineNode)<25.6);
+  assert.ok(lineNode.scrollHeight<=height);
+  width=660;resized();assert.ok(fontSize(lineNode)>21);
+  width=90;resized();assert.equal(fontSize(lineNode),15);
+  assert.ok(lineNode.scrollHeight>height);
+  fit("Short.");assert.equal(lineNode.style.fontSize,"");
+  width=235;resized();
   const finish = () => {const u=playing;playing=undefined;u.onend();};
   const opening = "Our thoughts are with the USB cable that was upside down all three times.";
   const expansion = "For it did not know that you needed to urgently print a document so you could sign it and then fax it back to your realestate agent before closing time.";
