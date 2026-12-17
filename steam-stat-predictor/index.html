@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steam Stat Predictor · AI Toys</title>
+<style>
+:root{color-scheme:dark;--bg:#101918;--card:#182925;--fg:#f7f1dc;--muted:#c2d1c6;--signal:#d5f59d;--border:#465d53}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top right,#233c2f,var(--bg) 65%);color:var(--fg);font:1rem/1.6 system-ui,sans-serif}main{max-width:53rem;margin:auto;padding:clamp(1.25rem,5vw,3.5rem)}a{color:var(--signal)}a:focus-visible{outline:2px solid var(--signal);outline-offset:4px}
+h1{font-size:clamp(2.5rem,8vw,5.5rem);line-height:.98;letter-spacing:-.065em;margin:.5em 0 .3em}h2{font-size:1.2rem;margin-top:0}p{max-width:57ch}header>p,li,footer{color:var(--muted)}.badge{display:inline-block;margin-top:2.8rem;border:1px solid var(--border);border-radius:.3rem;padding:.28rem .62rem;font:700 .8rem ui-monospace,monospace;letter-spacing:.08em;color:var(--signal)}.panel{margin:1.6rem 0;padding:clamp(1rem,4vw,2rem);border:1px solid var(--border);border-radius:1rem;background:var(--card)}.bands{display:flex;flex-wrap:wrap;gap:.45rem;margin:1.3rem 0}.bands span{padding:.23rem .65rem;border:1px solid var(--border);border-radius:.25rem;font: .9rem ui-monospace,monospace}.links{display:flex;flex-wrap:wrap;gap:1rem}.links a{display:inline-flex;align-items:center;min-height:44px}footer{font-size:.9rem}
+</style>
+</head>
+<body><main>
+<a href="../">← AI Toys</a>
+<header><div class="badge">UNDER CONSTRUCTION</div><h1>Steam Stat<br>Predictor</h1><p>Can you tell how many reviews a game has from one Steam screenshot? We’re testing it before putting a predictor on this page.</p></header>
+<section class="panel" aria-labelledby="pilot">
+<h2 id="pilot">01 / Screenshot Oracle</h2>
+<div class="bands" aria-label="Review count bands"><span>0–9</span><span>10–99</span><span>100–999</span><span>1,000+</span></div>
+<p>The pilot compares a small image model with simple guesses on games released later than the training set. It uses store snapshots, not verified launch-day assets, so don’t read it as a sales or launch forecast.</p>
+<p><strong>No prediction model is available here yet.</strong> The eventual page will download frozen weights and run them in your browser, without uploading your screenshot.</p>
+<div class="links"><a href="https://colab.research.google.com/github/stevehalliwell/ai-toys/blob/main/steam-stat-predictor/pilot.ipynb">Open pilot in Colab ↗</a><a href="https://github.com/stevehalliwell/ai-toys/tree/main/steam-stat-predictor">Read the experiment ↗</a></div>
+</section>
+<footer>Independent experiment. Not affiliated with Valve or Steam.</footer>
+</main></body></html>
