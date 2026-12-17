@@ -1,0 +1,6 @@
+# Install torch and torchvision as a matching pair separately; see RUN-PILOT.md.
+numpy>=1.26,<3
+pandas>=2.2,<4
+Pillow>=10,<14
+onnx>=1.17,<2
+onnxruntime>=1.20,<2

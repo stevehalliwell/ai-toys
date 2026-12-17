@@ -253,6 +253,10 @@ def run_pilot(cache_dir, out_dir, n_train=800, n_test=240):
                        "ImageNet pretraining and content filtering can bias the result.",
                        "Held-out predictions are not calibrated probabilities."]}
 
+    manifest["onnx_parity"] = "Not verified; ONNX export and parity check are pending."
+    # Preserve the benchmark even if export fails on this machine.
+    (out/"report.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
+
     model = nn.Sequential(backbone,head).cpu().eval()
     fixture = np.zeros((SIZE,SIZE,3),dtype=np.uint8)
     fixture[:, :74, 0]=255; fixture[:,74:150,1]=255; fixture[:,150:,2]=255
@@ -277,3 +281,25 @@ def run_pilot(cache_dir, out_dir, n_train=800, n_test=240):
         for p in [target,out/"known-answer.png",out/"report.json"]: z.write(p,p.name)
     print(json.dumps(results,indent=2))
     return bundle
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="Train and evaluate the Screenshot Oracle pilot.")
+    parser.add_argument("--cache", required=True, help="Cache folder outside the repo")
+    parser.add_argument("--out", required=True, help="Run output folder outside the repo")
+    parser.add_argument("--train", type=int, default=800, help="Maximum training games (default 800)")
+    parser.add_argument("--test", type=int, default=240, help="Maximum held-out games (default 240)")
+    args = parser.parse_args()
+    if args.train < 40 or args.test < 20:
+        parser.error("--train must be at least 40 and --test at least 20")
+    from multiprocessing import cpu_count
+    import torch
+    if not torch.cuda.is_available():
+        # Avoid saturating every core on the user's desktop on the CPU path.
+        torch.set_num_threads(min(4, cpu_count()))
+    bundle = run_pilot(args.cache,args.out,n_train=args.train,n_test=args.test)
+    print("Bundle ready:",bundle)
+
+
+if __name__ == "__main__":
+    main()
