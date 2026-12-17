@@ -24,10 +24,13 @@ test('cold start, local speech, optional model and stop/restart', async () => {
   };
   let clones=0, destroyed=0, prompts=[], sessionIds=[];
   const model = {clone:async()=>{const sessionId=++clones;return {prompt:p=>{sessionIds.push(sessionId);prompts.push(p);return new Promise(resolve => {fulfill=resolve;});}, destroy(){destroyed++;}};}};
+  const checkOutputLanguage = options => {
+    assert.equal(JSON.stringify(options.expectedOutputs), '[{"type":"text","languages":["en"]}]');
+  };
   const context = {
     window: {speechSynthesis:{getVoices:()=>voices, addEventListener(){},
       speak(u){assert(!playing,'no overlapping speech');playing=u;calls.push(u);},cancel(){playing=undefined;}}},
-    LanguageModel: {availability:async()=>'downloadable',create:async()=>model},
+    LanguageModel: {availability:async options=>{checkOutputLanguage(options);return 'downloadable';},create:async options=>{checkOutputLanguage(options);return model;}},
     SpeechSynthesisUtterance: class{constructor(text){this.text=text;}},
     document:{getElementById:id=>nodes[id],createElement:()=>({})},
     AbortController,setTimeout,clearTimeout
@@ -42,84 +45,86 @@ test('cold start, local speech, optional model and stop/restart', async () => {
   await advance(25000);
   assert.equal(calls.length,0);
   assert.equal(prompts.length,0);
-  assert.equal(nodes.transcript.children.length,1, 'without AI, do not roll a new dedication');
+  assert.equal(nodes.transcript.children.length,1);
   assert.match(nodes.air.textContent,/WAITING FOR CHROME AI/);
   voices.push({name:'Local',lang:'en-GB',localService:true});
   await nodes.enable.onclick();await flush();
   assert.match(prompts.at(-1),/same USB cable/);
   assert.ok(prompts.at(-1).includes(opening));
-  const stationSession = sessionIds.at(-1);
   fulfill(expansion);await flush();
-  assert.equal(nodes.line.textContent,expansion);
+  assert.equal(playing.text,expansion);
+  assert.equal(playing.voice.name,'Local');
+  assert.match(prompts.at(-1),/mock-solemn/);
+  assert.ok(prompts.at(-1).includes(expansion));
+  const stationSession = sessionIds.at(-1);
+  const consequence = "We ask for strength for the fax machine, which had already begun warming its rollers.";
+  const beforeBuffer = prompts.length;
+  fulfill(consequence);await flush();
+  assert.equal(playing.text,expansion);
   assert.equal(nodes.transcript.children.length,2);
-  assert.equal(calls.at(-1).voice.name,'Local');
-  finish();await advance(1450);
-  for (let i=2;i<=8;i++) {
-    assert.equal(sessionIds.at(-1),stationSession);
-    assert.match(prompts.at(-1),/follow a consequence or develop a character/);
-    fulfill("The real estate agent is still waiting: minute "+i+".");await flush();
-    finish();await advance(1450);
-  }
+  assert.equal(prompts.length,beforeBuffer,'only one line ahead');
+  finish();await advance(299);
+  assert.equal(playing,undefined);
+  await advance(1);
+  assert.equal(playing.text,consequence);
+  assert.equal(sessionIds.at(-1),stationSession);
+  // Repeated output retries without overwriting the last spoken line.
+  fulfill(consequence);await flush();
+  finish();await advance(300);
+  assert.equal(nodes.line.textContent,consequence);
+  assert.match(nodes.model.textContent,/repeated/);
+  await advance(900);
   assert.notEqual(sessionIds.at(-1),stationSession);
-  assert.match(prompts.at(-1),/USB cable/);
-  assert.match(prompts.at(-1),/real estate agent is still waiting: minute 8/);
-  const stale=fulfill;nodes.toggle.onclick();const n=prompts.length;nodes.toggle.onclick();
+  assert.ok(prompts.at(-1).includes(consequence));
+  const stale = fulfill;
+  nodes.toggle.onclick();
+  nodes.toggle.onclick();await flush();
   assert.equal(playing.text,opening);
-  assert.equal(prompts.length,n,'the opening is spoken before prompting the model');
+  assert.ok(prompts.at(-1).includes(opening),'prefetch starts during the opener');
+  assert.doesNotMatch(prompts.at(-1),/warming its rollers/);
   stale('Must not be spoken or displayed');await flush();
   assert.equal(nodes.transcript.children.length,1);
-  finish();await advance(1450);
-  assert.equal(prompts.length,n+1);
-  nodes.toggle.onclick();await flush();assert.equal(nodes.air.textContent,'STANDBY');
+  fulfill(expansion);await flush(); // Buffered, but Stop must throw it away.
+  nodes.toggle.onclick();await flush();
+  assert.equal(nodes.air.textContent,'STANDBY');
   assert.equal(playing,undefined);
   assert.equal(timers.size,0);
   assert.equal(clones,destroyed);
+
   nodes.topic.value="Moths flying aeroplanes";
-  nodes.toggle.onclick();
-  await flush();
+  nodes.toggle.onclick();await flush();
   assert.match(prompts.at(-1),/Moths flying aeroplanes/);
-  const firstSession = sessionIds.at(-1);
-  assert.match(prompts.at(-1), /ongoing spoken monologue/);
   for (let i=0;i<75;i++) {
-    fulfill("Moth dispatch number "+i);
-    await flush();
-    assert.equal(nodes.line.textContent,"Moth dispatch number "+i);
-    finish();
-    await advance(1450);
-    if ((i+1)%8 === 0) {
-      assert.notEqual(sessionIds.at(-1), sessionIds.at(-2));
-      assert.match(prompts.at(-1),/Moths flying aeroplanes/);
-      assert.match(prompts.at(-1),new RegExp('Moth dispatch number '+i+'"'));
-      assert.match(prompts.at(-1),/Continue directly from the final line/);
-      assert.doesNotMatch(prompts.at(-1),/Moth dispatch number 0"/);
-    } else {
-      assert.equal(sessionIds.at(-1), sessionIds.at(-2));
-      assert.equal(prompts.at(-1), "Interesting. Say more about what you just said. Keep going from where you left off.");
+    const text = "Moth dispatch number "+i+".";
+    fulfill(text);await flush();
+    if (i > 0) {
+      assert.notEqual(nodes.line.textContent,text,'wait until previous speech ends');
+      finish();await advance(300);
     }
-    if (i===0) assert.equal(sessionIds.at(-1),firstSession);
+    assert.equal(playing.text,text);
+    if ((i+1)%8===0) {
+      assert.notEqual(sessionIds.at(-1),sessionIds.at(-2));
+      assert.match(prompts.at(-1),/Moths flying aeroplanes/);
+      assert.ok(prompts.at(-1).includes(text));
+    } else {
+      assert.equal(sessionIds.at(-1),sessionIds.at(-2));
+      assert.match(prompts.at(-1),/Say more about what you just said/);
+    }
   }
   assert.equal(nodes.transcript.children.length,60);
-  // A duplicate is never aired, and retry re-anchors on the last aired line.
-  fulfill("Moth dispatch number 74");
-  await flush();
-  assert.equal(nodes.transcript.children.at(-1).textContent,"Moth dispatch number 74");
-  assert.match(nodes.line.textContent,/Retrying/);
-  await advance(3500);
-  assert.match(prompts.at(-1),/Moth dispatch number 74/);
-  assert.equal(clones,destroyed+1);
-  nodes.toggle.onclick();
   const old=fulfill;
-  nodes.topic.value="Pigeon accountants";
   nodes.toggle.onclick();
-  await flush();
-  old("This stale moth should not enter the pigeon broadcast");
-  await flush();
+  nodes.topic.value="Pigeon accountants";
+  nodes.toggle.onclick();await flush();
+  old("A stale moth that should not enter the pigeon broadcast.");await flush();
   assert.match(prompts.at(-1),/Pigeon accountants/);
   assert.doesNotMatch(prompts.at(-1),/Moth dispatch/);
-  fulfill("The first pigeon is auditing a breadcrumb");
-  await flush();
+  const long = "The first pigeon is auditing a breadcrumb. " + "x".repeat(500);
+  fulfill(long);await flush();
   assert.equal(nodes.transcript.children.length,1);
-  assert.equal(nodes.line.textContent,"The first pigeon is auditing a breadcrumb");
-  nodes.toggle.onclick();
+  assert.equal(nodes.line.textContent,"The first pigeon is auditing a breadcrumb.");
+  assert.match(prompts.at(-1),/The first pigeon is auditing a breadcrumb/);
+  assert.doesNotMatch(prompts.at(-1),/xxxx/);
+  nodes.toggle.onclick();await flush();
   assert.equal(clones,destroyed);
 });

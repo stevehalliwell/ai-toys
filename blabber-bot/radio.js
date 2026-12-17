@@ -4,11 +4,14 @@ const byId = id => document.getElementById(id);
 const ui = Object.fromEntries(["toggle","voice","enable","air","line","speech","model","download","transcript","build","topic","station"].map(id => [id,byId(id)]));
 const synth = window.speechSynthesis;
 const modelApi = globalThis.LanguageModel;
+const modelLanguage = {expectedOutputs: [{type: "text", languages: ["en"]}]};
 let running = false, voiceOn = true, generation = 0, timer, utterance, model, request;
-let modelStarting = false, waitingForModel = false, topic = "", recent = [];
+let modelStarting = false, topic = "", recent = [];
+let readyToPlay = true, buffered, retryTimer, failure = "";
+const MODEL_READY = "Chrome AI enabled. Everything runs on this device.";
 let conversation, conversationTurns = 0;
 const CONTINUE = "Interesting. Say more about what you just said. Keep going from where you left off.";
-const STATION_CONTINUE = "Stay in character and keep giving thoughts and prayers for this same USB cable. Say more about what just happened: follow a consequence or develop a character. Do not start a new dedication.";
+const STATION_CONTINUE = "Speak only as the dry, mock-solemn Thoughts & Prayers host, as if this tiny USB cable mishap were a grave matter. Continue the same incident from the last line. Add one concrete, funny consequence or a detail about someone involved. One or two short sentences of spoken dialogue only. No advice, recap, new dedication, or sign-off.";
 function closeConversation() {
   conversation?.destroy();
   conversation = undefined;
@@ -17,7 +20,7 @@ function closeConversation() {
 function firstPrompt() {
   const premise = topic
     ? "Give one ongoing spoken monologue in response to this listener prompt: " + JSON.stringify(topic)
-    : "You host Thoughts & Prayers, a dry, affectionate, mock-solemn radio show. The one ongoing dedication began: "
+    : "You host Thoughts & Prayers, a dry, affectionate, mock-solemn radio show that treats tiny inconveniences with absurd gravity. Address listeners as the host, never as an assistant. The one ongoing dedication began: "
       + JSON.stringify(OPENING)
       + " Stay in character and keep talking about this same USB cable. Unfold the same incident: invent what the person needed the cable for, what the mishap delayed, or how the people involved reacted. Build on established details. No new dedication, real tragedies, or real people.";
   const brief = premise + " Speak directly to the listener. Give the next one to three spoken sentences (up to 45 words), leaving room to carry on. No headings, labels, markdown, sign-offs or recaps.";
@@ -32,11 +35,33 @@ function localVoice() {
 function showSpeech() {
   ui.speech.textContent = !voiceOn ? "Voice muted." : localVoice() ? "Voice stays on this device." : "Text only: no local English voice found.";
 }
-function schedule(id, ms) {
+function pump(id) {
+  if (!running || id !== generation) return;
+  if (readyToPlay && buffered) {
+    const text = buffered;
+    buffered = undefined;
+    render(text, id);
+    return;
+  }
+  if (readyToPlay) {
+    ui.air.textContent = !model ? "WAITING FOR CHROME AI" : failure ? "RETRYING" : "WRITING NEXT LINE";
+    ui.air.classList.toggle("on", false);
+    if (model) ui.model.textContent = failure || MODEL_READY;
+  }
+  if (model && !buffered && !request && retryTimer === undefined) next(id);
+}
+function releasePlayback(id, ms) {
   clearTimeout(timer);
-  if (running && id === generation) timer = setTimeout(() => next(id), ms);
+  timer = setTimeout(() => {
+    if (!running || id !== generation) return;
+    readyToPlay = true;
+    pump(id);
+  }, ms);
 }
 function render(text, id) {
+  readyToPlay = false;
+  ui.air.textContent = "ON AIR";
+  ui.air.classList.toggle("on", true);
   recent.push(text);
   if (recent.length > 3) recent.shift();
   ui.line.textContent = text;
@@ -45,7 +70,11 @@ function render(text, id) {
   ui.transcript.append(li);
   if (ui.transcript.children.length > 60) ui.transcript.firstElementChild.remove();
   const voice = voiceOn && localVoice();
-  if (!voice) return schedule(id, 4800);
+  if (!voice) {
+    releasePlayback(id, 4800);
+    pump(id);
+    return;
+  }
   const current = new SpeechSynthesisUtterance(text);
   utterance = current;
   current.voice = voice;
@@ -54,7 +83,7 @@ function render(text, id) {
   const done = () => {
     if (utterance !== current) return;
     utterance = undefined;
-    schedule(id, 1450);
+    releasePlayback(id, 300);
   };
   current.onend = done;
   current.onerror = done;
@@ -64,23 +93,15 @@ function render(text, id) {
       if (utterance !== current || id !== generation) return;
       utterance = undefined;
       synth.cancel();
-      schedule(id, 1450);
+      releasePlayback(id, 300);
     }, Math.max(14000, text.length * 125));
     synth.speak(current);
   } catch { done(); }
+  pump(id);
 }
 async function next(id) {
-  if (!running || id !== generation) return;
-  if (!model) {
-    waitingForModel = true;
-    ui.air.textContent = "WAITING FOR CHROME AI";
-    ui.air.classList.toggle("on", false);
-    return;
-  }
-  waitingForModel = false;
-  ui.air.textContent = "ON AIR";
-  ui.air.classList.toggle("on", true);
-  let text;
+  if (!running || id !== generation || !model || request || buffered) return;
+  let text, shortened = false, reason = "Chrome couldn’t write the next line. Retrying…";
   const controller = new AbortController();
   request = controller;
   let limit, turn, abort;
@@ -100,7 +121,8 @@ async function next(id) {
         turn = active;
         conversation = active;
       }
-      const prompt = conversationTurns === 0 ? firstPrompt() : (topic ? CONTINUE : STATION_CONTINUE);
+      const prompt = conversationTurns === 0 ? firstPrompt() : (topic ? CONTINUE
+        : STATION_CONTINUE + " Last spoken line: " + JSON.stringify(recent.at(-1)));
       return turn.prompt(prompt, {signal: controller.signal});
     };
     const result = await Promise.race([
@@ -108,29 +130,56 @@ async function next(id) {
       new Promise((_, reject) => {
         abort = () => reject(new Error("Aborted"));
         controller.signal.addEventListener("abort", abort, {once: true});
-        limit = setTimeout(() => controller.abort(), 25000);
+        limit = setTimeout(() => {
+          reason = "Chrome took too long to write the next line. Retrying…";
+          controller.abort();
+        }, 25000);
       })
     ]);
-    const clean = String(result).trim().replace(/\s+/g," ").replace(/^["“]|["”]$/g,"");
-    if (running && id === generation && !controller.signal.aborted
-      && clean && clean.length <= 420 && !recent.includes(clean) && (topic || clean !== OPENING)) {
-      text = clean;
-      if (conversation === turn) conversationTurns++;
+    let clean = typeof result === "string" ? result.trim().replace(/\s+/g, " ").replace(/^["“]|["”]$/g, "") : "";
+    if (clean.length > 420) {
+      // Air only complete sentences from an oversized reply. Re-anchor on
+      // what actually aired rather than retaining the unsaid tail.
+      const sentences = clean.match(/.*?[.!?](?=\s|$)/g) ?? [];
+      clean = "";
+      for (const sentence of sentences) {
+        const joined = (clean + " " + sentence.trim()).trim();
+        if (joined.length > 420) break;
+        clean = joined;
+      }
+      shortened = true;
+    }
+    const key = line => line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    if (running && id === generation && !controller.signal.aborted) {
+      if (!key(clean)) reason = "Chrome returned no usable line. Retrying…";
+      else if (recent.some(line => key(line) === key(clean)) || (!topic && key(clean) === key(OPENING))) {
+        reason = "Chrome repeated a line. Retrying…";
+      } else {
+        text = clean;
+        if (conversation === turn) conversationTurns++;
+      }
     }
   } catch { /* Retry from the latest aired lines after a failed model turn. */ }
   finally {
     clearTimeout(limit);
     if (abort) controller.signal.removeEventListener("abort", abort);
-    if (turn && conversation === turn && !text) closeConversation();
+    if (turn && conversation === turn && (!text || shortened)) closeConversation();
     if (request === controller) request = undefined;
   }
   if (!running || id !== generation) return;
   if (!text) {
-    ui.line.textContent = "The local model hasn’t produced a new segment. Retrying…";
-    schedule(id, 3500);
-    return;
+    failure = reason;
+    retryTimer = setTimeout(() => {
+      if (!running || id !== generation) return;
+      retryTimer = undefined;
+      pump(id);
+    }, 1200);
+  } else {
+    failure = "";
+    ui.model.textContent = MODEL_READY;
+    buffered = text;
   }
-  render(text, id);
+  pump(id);
 }
 ui.toggle.onclick = () => {
   if (!running) {
@@ -146,10 +195,16 @@ ui.toggle.onclick = () => {
     if (topic) ui.line.textContent = "The local model is writing the first segment…";
   }
   running = !running;
-  waitingForModel = false;
   generation++;
   clearTimeout(timer);
+  clearTimeout(retryTimer);
+  retryTimer = undefined;
+  readyToPlay = true;
+  buffered = undefined;
+  failure = "";
+  if (model) ui.model.textContent = MODEL_READY;
   request?.abort();
+  request = undefined;
   closeConversation();
   if (utterance) { utterance = undefined; synth?.cancel(); }
   ui.topic.disabled = running;
@@ -157,7 +212,7 @@ ui.toggle.onclick = () => {
   ui.air.textContent = running ? "ON AIR" : "STANDBY";
   ui.air.classList.toggle("on", running);
   if (running) {
-    if (topic) next(generation);
+    if (topic) pump(generation);
     else render(OPENING, generation);
   }
 };
@@ -165,7 +220,7 @@ ui.voice.onclick = () => {
   voiceOn = !voiceOn;
   ui.voice.textContent = voiceOn ? "Voice on" : "Voice off";
   ui.voice.setAttribute("aria-pressed", String(voiceOn));
-  if (!voiceOn && utterance) { utterance = undefined; synth?.cancel(); schedule(generation, 1450); }
+  if (!voiceOn && utterance) { utterance = undefined; synth?.cancel(); releasePlayback(generation, 300); }
   showSpeech();
 };
 synth?.addEventListener("voiceschanged",showSpeech);
@@ -174,7 +229,7 @@ async function initModel() {
   ui.enable.disabled = true;
   ui.model.textContent = "Checking Chrome’s on-device model…";
   try {
-    const availability = await modelApi?.availability();
+    const availability = await modelApi?.availability(modelLanguage);
     if (!["available","downloadable","downloading"].includes(availability)) throw new Error();
     ui.enable.disabled = false;
     ui.model.textContent = availability === "available" ? "Enable Chrome AI to continue the broadcast." : "Enable Chrome AI to let Chrome download its model and continue the broadcast.";
@@ -189,7 +244,7 @@ ui.enable.onclick = async () => {
   ui.model.textContent = "Starting Chrome’s on-device model…";
   try {
     // Call create directly from the click so Chrome can use user activation.
-    model = await modelApi.create({monitor(monitor) {
+    model = await modelApi.create({...modelLanguage, monitor(monitor) {
       monitor.addEventListener("downloadprogress", event => {
         ui.download.hidden = false;
         ui.download.value = event.loaded;
@@ -197,8 +252,8 @@ ui.enable.onclick = async () => {
       });
     }});
     ui.enable.textContent = "Chrome AI enabled";
-    ui.model.textContent = "Chrome AI enabled. Everything runs on this device.";
-    if (running && waitingForModel) next(generation);
+    ui.model.textContent = MODEL_READY;
+    if (running) pump(generation);
   } catch {
     ui.enable.disabled = false;
     ui.model.textContent = "Couldn’t start Chrome AI. You can retry to continue the broadcast.";
