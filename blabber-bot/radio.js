@@ -1,5 +1,26 @@
 "use strict";
-const OPENING = "Our thoughts are with the USB cable that was upside down all three times.";
+const STARTERS = [
+  "Our thoughts are with the USB cable that was upside down all three times.",
+  "Please spare a thought for the fitted sheet that came out of the dryer carrying the entire load.",
+  "We hold a quiet vigil for the microwave that has been stuck at one second since Tuesday.",
+  "Tonight we remember the ice cube that slid under the fridge before anyone could pick it up.",
+  "Our thoughts are with the reusable shopping bag that made it as far as the boot of the car.",
+  "Please keep in your thoughts the toast that went in on setting three and came out on setting six.",
+  "We stand with the person who waved back at someone waving to the person behind them.",
+  "Our thoughts are with the browser tab that everyone is sure the music isn't coming from.",
+  "We send our deepest sympathies to the teaspoon that slid handle-first into a full tub of yoghurt.",
+  "We invite you to observe a moment of silence for the delivery photo of a front door nobody recognises.",
+  "Our thoughts are with the password that met every requirement except not being the previous password.",
+  "Tonight we remember the pizza slice that lifted cleanly from the box and left all its toppings behind."
+];
+let lastStarter = -1, opening = "";
+function pickOpening() {
+  const count = STARTERS.length - (lastStarter < 0 ? 0 : 1);
+  let pick = Math.floor(Math.random() * count);
+  if (lastStarter >= 0 && pick >= lastStarter) pick++;
+  lastStarter = pick;
+  return STARTERS[pick];
+}
 const byId = id => document.getElementById(id);
 const ui = Object.fromEntries(["toggle","voice","enable","air","line","speech","model","download","transcript","build","topic","station"].map(id => [id,byId(id)]));
 const synth = window.speechSynthesis;
@@ -11,7 +32,7 @@ let readyToPlay = true, buffered, retryTimer, failure = "";
 const MODEL_READY = "Chrome AI enabled. Everything runs on this device.";
 let conversation, conversationTurns = 0;
 const CONTINUE = "Interesting. Say more about what you just said. Keep going from where you left off.";
-const STATION_CONTINUE = "Speak only as the dry, mock-solemn Thoughts & Prayers host, as if this tiny USB cable mishap were a grave matter. Continue the same incident from the last line. Add one concrete, funny consequence or a detail about someone involved. One or two short sentences of spoken dialogue only. No advice, recap, new dedication, or sign-off.";
+const STATION_CONTINUE = "Speak only as the dry, mock-solemn Thoughts & Prayers host, as if this tiny mishap were a grave matter. Continue this one dedication from the last line, without changing subjects. Add one concrete, funny consequence or a detail about someone involved. One or two short sentences of spoken dialogue only. No advice, recap, new dedication, or sign-off.";
 function closeConversation() {
   conversation?.destroy();
   conversation = undefined;
@@ -21,8 +42,8 @@ function firstPrompt() {
   const premise = topic
     ? "Give one ongoing spoken monologue in response to this listener prompt: " + JSON.stringify(topic)
     : "You host Thoughts & Prayers, a dry, affectionate, mock-solemn radio show that treats tiny inconveniences with absurd gravity. Address listeners as the host, never as an assistant. The one ongoing dedication began: "
-      + JSON.stringify(OPENING)
-      + " Stay in character and keep talking about this same USB cable. Unfold the same incident: invent what the person needed the cable for, what the mishap delayed, or how the people involved reacted. Build on established details. No new dedication, real tragedies, or real people.";
+      + JSON.stringify(opening)
+      + " Stay in character and keep talking about that exact mishap. Invent what someone needed, what the mishap delayed, or how the people involved reacted. Build on established details. No new dedication, real tragedies, or real people.";
   const brief = premise + " Speak directly to the listener. Give the next one to three spoken sentences (up to 45 words), leaving room to carry on. No headings, labels, markdown, sign-offs or recaps.";
   return !recent.length ? brief
     : brief + " The monologue is already underway. Here are the last lines, in order: "
@@ -147,7 +168,8 @@ async function next(id) {
         conversation = active;
       }
       const prompt = conversationTurns === 0 ? firstPrompt() : (topic ? CONTINUE
-        : STATION_CONTINUE + " Last spoken line: " + JSON.stringify(recent.at(-1)));
+        : STATION_CONTINUE + " Original dedication: " + JSON.stringify(opening)
+          + ". Last spoken line: " + JSON.stringify(recent.at(-1)));
       return turn.prompt(prompt, {signal: controller.signal});
     };
     const result = await Promise.race([
@@ -177,7 +199,7 @@ async function next(id) {
     const key = line => line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     if (running && id === generation && !controller.signal.aborted) {
       if (!key(clean)) reason = "Chrome returned no usable line. Retrying…";
-      else if (recent.some(line => key(line) === key(clean)) || (!topic && key(clean) === key(OPENING))) {
+      else if (recent.some(line => key(line) === key(clean)) || (!topic && key(clean) === key(opening))) {
         reason = "Chrome repeated a line. Retrying…";
       } else {
         text = clean;
@@ -210,10 +232,11 @@ ui.toggle.onclick = () => {
   if (!running) {
     const chosen = ui.topic.value.trim().slice(0,160);
     if (chosen && !model) {
-      display(modelStarting ? "Chrome is preparing the model. Try Start when it’s ready." : "Custom prompts need Chrome AI. Enable it first, or clear the prompt to hear the USB cable opening.");
+      display(modelStarting ? "Chrome is preparing the model. Try Start when it’s ready." : "Custom prompts need Chrome AI. Enable it first, or clear the prompt to hear a Thoughts & Prayers opener.");
       return;
     }
     topic = chosen;
+    opening = topic ? "" : pickOpening();
     recent = [];
     ui.transcript.replaceChildren();
     ui.station.textContent = topic || "01 · Thoughts & Prayers";
@@ -238,7 +261,7 @@ ui.toggle.onclick = () => {
   ui.air.classList.toggle("on", running);
   if (running) {
     if (topic) pump(generation);
-    else render(OPENING, generation);
+    else render(opening, generation);
   }
 };
 ui.voice.onclick = () => {
@@ -259,7 +282,7 @@ async function initModel() {
     ui.enable.disabled = false;
     ui.model.textContent = availability === "available" ? "Enable Chrome AI to continue the broadcast." : "Enable Chrome AI to let Chrome download its model and continue the broadcast.";
   } catch {
-    ui.model.textContent = "Chrome’s on-device model isn’t available here. The USB cable opening can play, but it won’t continue.";
+    ui.model.textContent = "Chrome’s on-device model isn’t available here. The Thoughts & Prayers opener can play, but it won’t continue.";
   }
 }
 ui.enable.onclick = async () => {

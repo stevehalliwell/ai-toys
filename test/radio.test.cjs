@@ -40,7 +40,9 @@ test('cold start, local speech, optional model and stop/restart', async () => {
   const checkOutputLanguage = options => {
     assert.equal(JSON.stringify(options.expectedOutputs), '[{"type":"text","languages":["en"]}]');
   };
+  let draw=0, picks=0;
   const context = {
+    Math: Object.assign(Object.create(Math),{random:()=>{picks++;return draw;}}),
     window: {getComputedStyle: node=>({fontSize:fontSize(node)+'px'}),speechSynthesis:{getVoices:()=>voices, addEventListener(){},
       speak(u){assert(!playing,'no overlapping speech');playing=u;calls.push(u);},cancel(){playing=undefined;}}},
     LanguageModel: {availability:async options=>{checkOutputLanguage(options);return 'downloadable';},create:async options=>{checkOutputLanguage(options);return model;}},
@@ -76,7 +78,7 @@ test('cold start, local speech, optional model and stop/restart', async () => {
   assert.match(nodes.air.textContent,/WAITING FOR CHROME AI/);
   voices.push({name:'Local',lang:'en-GB',localService:true});
   await nodes.enable.onclick();await flush();
-  assert.match(prompts.at(-1),/same USB cable/);
+  assert.match(prompts.at(-1),/that exact mishap/);
   assert.ok(prompts.at(-1).includes(opening));
   fulfill(expansion);await flush();
   assert.equal(playing.text,expansion);
@@ -106,12 +108,13 @@ test('cold start, local speech, optional model and stop/restart', async () => {
   const stale = fulfill;
   nodes.toggle.onclick();
   nodes.toggle.onclick();await flush();
-  assert.equal(playing.text,opening);
-  assert.ok(prompts.at(-1).includes(opening),'prefetch starts during the opener');
-  assert.doesNotMatch(prompts.at(-1),/warming its rollers/);
+  const secondOpening = "Please spare a thought for the fitted sheet that came out of the dryer carrying the entire load.";
+  assert.equal(playing.text,secondOpening);
+  assert.ok(prompts.at(-1).includes(secondOpening),'prefetch starts during the new opener');
+  assert.doesNotMatch(prompts.at(-1),/USB cable|warming its rollers/);
   stale('Must not be spoken or displayed');await flush();
   assert.equal(nodes.transcript.children.length,1);
-  fulfill(expansion);await flush(); // Buffered, but Stop must throw it away.
+  fulfill("In its folds, three socks were counted missing.");await flush(); // Buffered, but Stop must throw it away.
   nodes.toggle.onclick();await flush();
   assert.equal(nodes.air.textContent,'STANDBY');
   assert.equal(playing,undefined);
@@ -154,4 +157,11 @@ test('cold start, local speech, optional model and stop/restart', async () => {
   assert.doesNotMatch(prompts.at(-1),/xxxx/);
   nodes.toggle.onclick();await flush();
   assert.equal(clones,destroyed);
+  assert.equal(picks,2,'only the two blank Starts draw an opener');
+  for(let i=0;i<12;i++) {
+    draw=(i+.5)/12;
+    const selected=vm.runInNewContext("lastStarter=-1;pickOpening()",context);
+    assert.equal(selected,vm.runInNewContext("STARTERS["+i+"]",context));
+  }
+  assert.equal(vm.runInNewContext("new Set(STARTERS).size",context),12);
 });
