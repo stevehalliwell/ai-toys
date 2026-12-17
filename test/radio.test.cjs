@@ -67,6 +67,8 @@ test('cold start, local speech, optional model and stop/restart', async () => {
   width=235;resized();
   const finish = () => {const u=playing;playing=undefined;u.onend();};
   const opening = "Our thoughts are with the USB cable that was upside down all three times.";
+  assert.equal(picks,1);
+  assert.match(nodes.topic.value,/Host Thoughts & Prayers for a USB cable/);
   const expansion = "For it did not know that you needed to urgently print a document so you could sign it and then fax it back to your realestate agent before closing time.";
   voices=[{name:'Remote',lang:'en-US',localService:false}];
   nodes.toggle.onclick();
@@ -108,13 +110,12 @@ test('cold start, local speech, optional model and stop/restart', async () => {
   const stale = fulfill;
   nodes.toggle.onclick();
   nodes.toggle.onclick();await flush();
-  const secondOpening = "Please spare a thought for the fitted sheet that came out of the dryer carrying the entire load.";
-  assert.equal(playing.text,secondOpening);
-  assert.ok(prompts.at(-1).includes(secondOpening),'prefetch starts during the new opener');
-  assert.doesNotMatch(prompts.at(-1),/USB cable|warming its rollers/);
+  assert.equal(playing.text,opening);
+  assert.ok(prompts.at(-1).includes(opening),'prefetch starts during the opener again');
+  assert.doesNotMatch(prompts.at(-1),/warming its rollers/);
   stale('Must not be spoken or displayed');await flush();
   assert.equal(nodes.transcript.children.length,1);
-  fulfill("In its folds, three socks were counted missing.");await flush(); // Buffered, but Stop must throw it away.
+  fulfill("We pray the fax machine can forgive this delay.");await flush(); // Buffered, but Stop must throw it away.
   nodes.toggle.onclick();await flush();
   assert.equal(nodes.air.textContent,'STANDBY');
   assert.equal(playing,undefined);
@@ -157,11 +158,24 @@ test('cold start, local speech, optional model and stop/restart', async () => {
   assert.doesNotMatch(prompts.at(-1),/xxxx/);
   nodes.toggle.onclick();await flush();
   assert.equal(clones,destroyed);
-  assert.equal(picks,2,'only the two blank Starts draw an opener');
+  assert.equal(picks,1,'Start and Stop never redraw the prefilled prompt');
+  nodes.topic.value="";
+  nodes.toggle.onclick();
+  assert.match(nodes.line.textContent,/Enter a prompt/);
+  assert.equal(nodes.air.textContent,'STANDBY');
+  const choices = new Set();
   for(let i=0;i<12;i++) {
     draw=(i+.5)/12;
-    const selected=vm.runInNewContext("lastStarter=-1;pickOpening()",context);
-    assert.equal(selected,vm.runInNewContext("STARTERS["+i+"]",context));
+    // Each fresh page chooses one default before any Start click.
+    const freshNodes=Object.fromEntries(Object.keys(nodes).map(id=>[id,{...nodes[id],value:"",children:[]}]));
+    const fresh={...context,document:{...context.document,getElementById:id=>freshNodes[id]}};
+    vm.runInNewContext(script,fresh);await flush();
+    const choice=freshNodes.topic.value;
+    assert.ok(choice.length>0&&choice.length<=160);
+    assert.equal(freshNodes.transcript.children.length,0);
+    choices.add(choice);
   }
-  assert.equal(vm.runInNewContext("new Set(STARTERS).size",context),12);
+  assert.equal(choices.size,12);
+  assert.ok([...choices].some(prompt=>/live sports commentary.*pigeons/.test(prompt)));
+  assert.ok([...choices].some(prompt=>/museum guide/.test(prompt)));
 });

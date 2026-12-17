@@ -1,28 +1,24 @@
 "use strict";
+const USB_PROMPT = "Host Thoughts & Prayers for a USB cable that was upside down all three times.";
+const USB_OPENING = "Our thoughts are with the USB cable that was upside down all three times.";
 const STARTERS = [
-  "Our thoughts are with the USB cable that was upside down all three times.",
-  "Please spare a thought for the fitted sheet that came out of the dryer carrying the entire load.",
-  "We hold a quiet vigil for the microwave that has been stuck at one second since Tuesday.",
-  "Tonight we remember the ice cube that slid under the fridge before anyone could pick it up.",
-  "Our thoughts are with the reusable shopping bag that made it as far as the boot of the car.",
-  "Please keep in your thoughts the toast that went in on setting three and came out on setting six.",
-  "We stand with the person who waved back at someone waving to the person behind them.",
-  "Our thoughts are with the browser tab that everyone is sure the music isn't coming from.",
-  "We send our deepest sympathies to the teaspoon that slid handle-first into a full tub of yoghurt.",
-  "We invite you to observe a moment of silence for the delivery photo of a front door nobody recognises.",
-  "Our thoughts are with the password that met every requirement except not being the previous password.",
-  "Tonight we remember the pizza slice that lifted cleanly from the box and left all its toppings behind."
+  USB_PROMPT,
+  "Give live sports commentary on two pigeons trying to claim the same chip.",
+  "Present a nature documentary about office workers approaching the microwave at lunchtime.",
+  "Be a museum guide in the year 2500 who has badly misunderstood an ordinary TV remote.",
+  "Host late-night talkback radio for ghosts who can't get their houses haunted up to code.",
+  "Report the weather inside a fridge where a jar of mustard confidently predicts trouble.",
+  "Present a town council meeting about whether the moon is allowed to park there overnight.",
+  "Read a medieval traffic report for commuters stuck behind a dragon that won't indicate.",
+  "Give a space captain's log from a mission to retrieve a sock from behind the washing machine.",
+  "Host a cooking show where the chef is one of the ingredients and is trying to change the menu.",
+  "Report breaking news from a hotel where the lift has decided to become a concierge.",
+  "Give an impossibly earnest real-estate tour of a one-bedroom burrow under a garden shed."
 ];
-let lastStarter = -1, opening = "";
-function pickOpening() {
-  const count = STARTERS.length - (lastStarter < 0 ? 0 : 1);
-  let pick = Math.floor(Math.random() * count);
-  if (lastStarter >= 0 && pick >= lastStarter) pick++;
-  lastStarter = pick;
-  return STARTERS[pick];
-}
+let opening = "";
 const byId = id => document.getElementById(id);
 const ui = Object.fromEntries(["toggle","voice","enable","air","line","speech","model","download","transcript","build","topic","station"].map(id => [id,byId(id)]));
+ui.topic.value = STARTERS[Math.floor(Math.random() * STARTERS.length)];
 const synth = window.speechSynthesis;
 const modelApi = globalThis.LanguageModel;
 const modelLanguage = {expectedOutputs: [{type: "text", languages: ["en"]}]};
@@ -167,7 +163,7 @@ async function next(id) {
         turn = active;
         conversation = active;
       }
-      const prompt = conversationTurns === 0 ? firstPrompt() : (topic ? CONTINUE
+      const prompt = conversationTurns === 0 ? firstPrompt() : (topic ? CONTINUE + " Keep the role and format from the listener's prompt: " + JSON.stringify(topic)
         : STATION_CONTINUE + " Original dedication: " + JSON.stringify(opening)
           + ". Last spoken line: " + JSON.stringify(recent.at(-1)));
       return turn.prompt(prompt, {signal: controller.signal});
@@ -231,12 +227,14 @@ async function next(id) {
 ui.toggle.onclick = () => {
   if (!running) {
     const chosen = ui.topic.value.trim().slice(0,160);
-    if (chosen && !model) {
-      display(modelStarting ? "Chrome is preparing the model. Try Start when it’s ready." : "Custom prompts need Chrome AI. Enable it first, or clear the prompt to hear a Thoughts & Prayers opener.");
+    if (!chosen) { display("Enter a prompt to start your broadcast."); return; }
+    const isThoughts = chosen === USB_PROMPT;
+    if (!isThoughts && !model) {
+      display(modelStarting ? "Chrome is preparing the model. Try Start when it’s ready." : "Enable Chrome AI to start your broadcast.");
       return;
     }
-    topic = chosen;
-    opening = topic ? "" : pickOpening();
+    topic = isThoughts ? "" : chosen;
+    opening = isThoughts ? USB_OPENING : "";
     recent = [];
     ui.transcript.replaceChildren();
     ui.station.textContent = topic || "01 · Thoughts & Prayers";
@@ -282,7 +280,7 @@ async function initModel() {
     ui.enable.disabled = false;
     ui.model.textContent = availability === "available" ? "Enable Chrome AI to continue the broadcast." : "Enable Chrome AI to let Chrome download its model and continue the broadcast.";
   } catch {
-    ui.model.textContent = "Chrome’s on-device model isn’t available here. The Thoughts & Prayers opener can play, but it won’t continue.";
+    ui.model.textContent = "Chrome’s on-device model isn’t available here. The Thoughts & Prayers opener can play, but other shows need Chrome AI.";
   }
 }
 ui.enable.onclick = async () => {
