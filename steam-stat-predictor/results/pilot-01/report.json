@@ -1,0 +1,95 @@
+{
+  "dataset_url": "https://huggingface.co/datasets/FronkonGames/steam-games-dataset",
+  "dataset_revision": "6acd6844251afcc943146b3c8d482c9e571062fd",
+  "target": "snapshot positive + negative reviews",
+  "age_filter_days": [
+    365,
+    730
+  ],
+  "holdout_release_cutoff": "2025-09-17",
+  "eligible_games": 2662,
+  "train_attempted": 800,
+  "test_attempted": 240,
+  "train_games": 800,
+  "test_games": 240,
+  "buckets": [
+    "0\u20139",
+    "10\u201399",
+    "100\u2013999",
+    "1,000+"
+  ],
+  "train_hits_per_bucket": [
+    626,
+    129,
+    36,
+    9
+  ],
+  "test_hits_per_bucket": [
+    237,
+    2,
+    1,
+    0
+  ],
+  "preprocessing": {
+    "size": [
+      224,
+      224
+    ],
+    "layout": "NCHW",
+    "crop": "center to square, bilinear resize",
+    "orientation": "EXIF-normalized",
+    "mode": "RGB",
+    "divisor": 255,
+    "mean": [
+      0.48500001430511475,
+      0.4560000002384186,
+      0.4059999883174896
+    ],
+    "std": [
+      0.2290000021457672,
+      0.2240000069141388,
+      0.22499999403953552
+    ]
+  },
+  "device": "cpu",
+  "torch": "2.14.1+cpu",
+  "seed": 17,
+  "metrics": {
+    "visual": {
+      "accuracy": 0.975,
+      "mean_absolute_bucket_error": 0.029166666666666667
+    },
+    "training_mode": {
+      "accuracy": 0.9875,
+      "mean_absolute_bucket_error": 0.016666666666666666
+    },
+    "training_ordinal_median": {
+      "accuracy": 0.9875,
+      "mean_absolute_bucket_error": 0.016666666666666666
+    },
+    "age_only": {
+      "accuracy": 0.9875,
+      "mean_absolute_bucket_error": 0.016666666666666666
+    },
+    "visual_mae_improvement_over_age_only_95pct_bootstrap": [
+      -0.029166666666666667,
+      0.0
+    ]
+  },
+  "limitations": [
+    "Current store screenshots, not verified launch assets.",
+    "Logged public snapshot counts, not sales or a launch forecast.",
+    "No near-duplicate/franchise or provenance audit yet.",
+    "ImageNet pretraining and content filtering can bias the result.",
+    "Held-out predictions are not calibrated probabilities."
+  ],
+  "onnx_parity": "ONNX Runtime CPU matches PyTorch on synthetic fixture; browser not yet verified",
+  "onnx_sha256": "84cebd59be5179aeb154726edf86b0c17315944444c1c658abad0b2471e1f0f7",
+  "onnx_bytes": 3727279,
+  "known_answer_logits": [
+    1.766987681388855,
+    -0.5459509491920471,
+    -2.3945229053497314,
+    -0.9672603011131287
+  ]
+}
