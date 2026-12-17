@@ -22,8 +22,8 @@ test('cold start, local speech, optional model and stop/restart', async () => {
     }
     now=target;
   };
-  let clones=0, destroyed=0, prompts=[];
-  const model = {clone:async()=>{clones++;return {prompt:p=>{prompts.push(p);return new Promise(resolve => {fulfill=resolve;});}, destroy(){destroyed++;}};}};
+  let clones=0, destroyed=0, prompts=[], sessionIds=[];
+  const model = {clone:async()=>{const sessionId=++clones;return {prompt:p=>{sessionIds.push(sessionId);prompts.push(p);return new Promise(resolve => {fulfill=resolve;});}, destroy(){destroyed++;}};}};
   const context = {
     window: {speechSynthesis:{getVoices:()=>voices, addEventListener(){},
       speak(u){assert(!playing,'no overlapping speech');playing=u;calls.push(u);},cancel(){playing=undefined;}}},
@@ -57,15 +57,33 @@ test('cold start, local speech, optional model and stop/restart', async () => {
   nodes.toggle.onclick();
   await flush();
   assert.match(prompts.at(-1),/Moths flying aeroplanes/);
+  const firstSession = sessionIds.at(-1);
+  assert.match(prompts.at(-1), /ongoing spoken monologue/);
   for (let i=0;i<75;i++) {
     fulfill("Moth dispatch number "+i);
     await flush();
     assert.equal(nodes.line.textContent,"Moth dispatch number "+i);
     finish();
     await advance(1450);
+    if ((i+1)%8 === 0) {
+      assert.notEqual(sessionIds.at(-1), sessionIds.at(-2));
+      assert.match(prompts.at(-1),/Moths flying aeroplanes/);
+      assert.match(prompts.at(-1),new RegExp('Moth dispatch number '+i+'"'));
+      assert.match(prompts.at(-1),/Continue directly from the final line/);
+      assert.doesNotMatch(prompts.at(-1),/Moth dispatch number 0"/);
+    } else {
+      assert.equal(sessionIds.at(-1), sessionIds.at(-2));
+      assert.equal(prompts.at(-1), "Interesting. Say more about what you just said. Keep going from where you left off.");
+    }
+    if (i===0) assert.equal(sessionIds.at(-1),firstSession);
   }
   assert.equal(nodes.transcript.children.length,60);
-  assert.doesNotMatch(prompts.at(-1),/Moth dispatch number 0"/);
+  // A duplicate is never aired, and retry re-anchors on the last aired line.
+  fulfill("Moth dispatch number 74");
+  await flush();
+  assert.equal(nodes.transcript.children.at(-1).textContent,"Moth dispatch number 74");
+  assert.match(nodes.line.textContent,/Retrying/);
+  await advance(3500);
   assert.match(prompts.at(-1),/Moth dispatch number 74/);
   assert.equal(clones,destroyed+1);
   nodes.toggle.onclick();
